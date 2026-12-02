@@ -1,0 +1,57 @@
+# Axiom-0 — first prototype of the Axiom AI-native OS (Stage 0 skeleton).
+# One config file drives the supervisor and all services. Paths are relative
+# to this file's directory on the machine it runs on.
+axiom:
+  name: axiom-0
+  version: "0.2.0"
+
+services:
+  capd:
+    module: capd.py
+    socket: run/capd.sock
+  idd:
+    module: idd.py
+    socket: run/idd.sock
+  busd:
+    module: busd.py
+    socket: run/busd.sock
+  memd:
+    module: memd.py
+    socket: run/memd.sock
+
+supervisor:
+  poll_seconds: 2
+  max_restarts: 5
+  restart_window_seconds: 60
+
+seed_grants:
+  - agent: researcher
+    capability: mem.append
+    resource: '*'
+  - agent: researcher
+    capability: bus.publish
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_claim
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_done
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_read
+    resource: '*'
+  - agent: verifier
+    capability: mem.read
+    resource: '*'
+  - agent: verifier
+    capability: bus.poll
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_claim
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_done
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_read
+    resource: '*'
