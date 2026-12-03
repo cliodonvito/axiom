@@ -219,6 +219,8 @@ Two local agents coordinate through Axiom-0 to do a job neither could do alone:
 
 **Pass criteria:** the dossier is correct (tallies match EDGAR), the payment settles, both agents' memories persist after a restart of the whole stack (stop everything, start everything, memory is intact), and the denied syscall is denied and logged. If all four hold, Axiom-0 works.
 
+**Axiom-3 (2026-12-02): this demo is proven in staging — `prove_demo.py` 26/26: the honest job is done, verified, and paid; the tampered job is caught and refunded; the denials fail closed; everything persists across a restart; every test cent is accounted for. The fixture stands in for the live filings API and the test ledger stands in for real x402 settlement — those two swaps are the real-money version.**
+
 ### Effort estimate
 
 Roughly 2–4 weeks of build time, in small pieces (one service at a time, each tested alone before the next). The pieces are mostly *wiring* — the hard parts (search, verification, payment, models, the Guardian rules) already exist. The new work is the kernel discipline: the capability check on every path, the bus, and the scheduler. This is the honest size of it: not a weekend, not a year.
@@ -238,7 +240,7 @@ Roughly 2–4 weeks of build time, in small pieces (one service at a time, each 
 - **Build:** real helpers with distinct capabilities and budgets; persistent memory in daily use; Guardian actively enforcing (first real denial of a misbehaving helper); the first paid job routed end-to-end through the OS (a Company Dossier sold through the swarm-for-hire line, executed on Axiom, paid through `walletd`).
 - **Needs:** the RTX 4070 installed and verified (12 GB VRAM lets a 7–8B model run locally alongside the 3B); more disk for memory stores.
 - **Blocker:** GPU scarcity — 3 GB VRAM fits one small model. The scheduler can only do so much with one small GPU; Stage 1 is about *coordination*, not scale.
-- **Security:** Firecracker microVMs or Bubblewrap sandboxes per agent (Aegis OS's approach); secrets injected at the boundary, never stored in agent memory; no ambient network for any agent process. The audit log is hash-chained (Axiom-1): silent rewriting of history is detectable. secretd (Axiom-2): agents use secrets they can never read — the kernel injects at the boundary.
+- **Security:** Firecracker microVMs or Bubblewrap sandboxes per agent (Aegis OS's approach); secrets injected at the boundary, never stored in agent memory; no ambient network for any agent process. The audit log is hash-chained (Axiom-1): silent rewriting of history is detectable. secretd (Axiom-2): agents use secrets they can never read — the kernel injects at the boundary. walletd (Axiom-3): escrow moves only on a recorded verdict — the paid-job demo proves a real job done, verified, and settled inside the OS, which is the reason to switch, not just to trust.
 - **Done when:** three or more helpers run for a week, earning and spending through the OS, with zero unlogged actions and at least one Guardian intervention on record.
 
 ### Stage 2 — Distributed: many machines, one system (6–12 months)

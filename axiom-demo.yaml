@@ -1,0 +1,94 @@
+# axiom-demo.yaml — Stage-1 paid-job demo stack config (STAGING ONLY).
+# Same shape as axiom.yaml, but for the demo: walletd joins the stack,
+# secretd is left out (the demo needs no vault), and walletd runs in
+# TEST-LEDGER mode (walletd.test_ledger: true) — test cents only, no
+# real money. The live version sets test_ledger: false (or omits it)
+# and wires real x402 settlement in place of mint().
+axiom:
+  name: axiom-demo-paid-job
+  version: "0.3.0"
+
+services:
+  capd:
+    module: capd.py
+    socket: run/capd.sock
+  idd:
+    module: idd.py
+    socket: run/idd.sock
+  busd:
+    module: busd.py
+    socket: run/busd.sock
+  memd:
+    module: memd.py
+    socket: run/memd.sock
+  walletd:
+    module: walletd.py
+    socket: run/walletd.sock
+
+walletd:
+  test_ledger: true
+
+supervisor:
+  poll_seconds: 2
+  max_restarts: 5
+  restart_window_seconds: 60
+
+seed_grants:
+  # Researcher: write findings, publish the draft, work the board.
+  # Deliberately NO mem.read and NO wallet.* — the negative tests
+  # prove both denials.
+  - agent: researcher
+    capability: mem.append
+    resource: '*'
+  - agent: researcher
+    capability: bus.publish
+    resource: '*'
+  - agent: researcher
+    capability: bus.poll
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_claim
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_done
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_read
+    resource: '*'
+  - agent: researcher
+    capability: tool.fetch
+    resource: 'edgar.fixture'
+  # Verifier: read anything, publish the verdict, settle the escrow.
+  - agent: verifier
+    capability: mem.read
+    resource: '*'
+  - agent: verifier
+    capability: mem.append
+    resource: '*'
+  - agent: verifier
+    capability: bus.publish
+    resource: '*'
+  - agent: verifier
+    capability: bus.poll
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_claim
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_done
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_read
+    resource: '*'
+  - agent: verifier
+    capability: tool.fetch
+    resource: 'edgar.fixture'
+  - agent: verifier
+    capability: wallet.verdict
+    resource: '*'
+  - agent: verifier
+    capability: wallet.release
+    resource: '*'
+  - agent: verifier
+    capability: wallet.refund
+    resource: '*'

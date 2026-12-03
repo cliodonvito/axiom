@@ -21,6 +21,9 @@ services:
   secretd:
     module: secretd.py
     socket: run/secretd.sock
+  walletd:
+    module: walletd.py
+    socket: run/walletd.sock
 
 supervisor:
   poll_seconds: 2

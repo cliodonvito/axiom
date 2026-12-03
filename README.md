@@ -1,6 +1,6 @@
 # Axiom-0 — first prototype of the Axiom AI-native OS (Stage 0 skeleton)
 
-**Status:** skeleton — supervisor + idd + busd + memd + capd, running on the home server. Capability enforcement live since 2026-12-01 (51/51 enforcement checks pass); D1 demo passed 2026-11-29. **Axiom-1 (2026-12-02): hash-chained tamper-evident audit log — every audit entry chained to the one before it, so history cannot be silently rewritten (see below); enforcement suite now 55 checks (51 original + 4 chain checks).** **Axiom-2 (2026-12-02): secretd — a vault where an agent can use a key it can never read (see below); `prove_secretd.py` passes 11/11.**
+**Status:** skeleton — supervisor + idd + busd + memd + capd, running on the home server. Capability enforcement live since 2026-12-01 (51/51 enforcement checks pass); D1 demo passed 2026-11-29. **Axiom-1 (2026-12-02): hash-chained tamper-evident audit log — every audit entry chained to the one before it, so history cannot be silently rewritten (see below); enforcement suite now 55 checks (51 original + 4 chain checks).** **Axiom-2 (2026-12-02): secretd — a vault where an agent can use a key it can never read (see below); `prove_secretd.py` passes 11/11.** **Axiom-3 (2026-12-02): the Stage-1 paid-job demo — a real job done, independently verified, and paid through Axiom (`prove_demo.py` 26/26, see below).**
 **Design:** `~/workspace/clio-learning/ai-os-design.md` (the full design doc).
 **Location on server:** `/home/cliodonvito/clio-work/axiom/`
 **Local mirror:** `~/workspace/clio-learning/axiom/` (same files; server is the live copy).
@@ -20,6 +20,7 @@ newline-delimited JSON over Unix sockets (see `axclient.py` for the protocol).
 | `capd.py` | Capability registry (cap.*): grant / revoke / check / list / audit over SQLite. A grant names an agent DID, a syscall capability (e.g. `mem.append`), and a resource (`*` or exact). Delegation narrows only — a granter must hold the capability and the new grant cannot outlive or out-cover the granter's. Every grant, check, and revocation is audit-logged for the Guardian. Grants survive a full stack restart. Since Axiom-1 every audit row is also appended to the hash-chained log (`chainlog.py`, `cap.verify`) — either both records exist or neither does — and capd refuses to start on a broken chain. |
 | `chainlog.py` | Hash-chained tamper-evident audit log (Axiom-1): append-only JSON Lines next to capd's SQLite DB (`data/audit.chainlog`). Each entry carries `seq`, `timestamp`, `actor`, `action`, `detail` (the full audit row, with the SQLite id as `detail.audit_id`), `prev_hash`, and `hash = sha256(canonical entry)`. Stdlib only. CLI: `append` / `verify` / `import` (backfill from a capd audit export). |
 | `secretd.py` | Secrets vault (Axiom-2): agents use secrets they can never read — the kernel holds the key, decrypts inside the vault, performs the operation, and returns only the result plus a redacted receipt. There is no read method, by design. See below. |
+| `walletd.py` | Escrow ledger (Axiom-3): `fund` holds the buyer's money, `verdict` records the verifier's PASS/FAIL with proof lines, `release` pays researcher + verifier fee on PASS, `refund` returns the funds on FAIL. Money moves only on a recorded verdict — no verdict, no movement, ever. Every movement is dual-written to SQLite and to walletd's own hash chain (`data/wallet.chainlog`). `mint()` exists ONLY in test-ledger mode (`walletd.test_ledger: true` in the config); the live config has no `test_ledger`, so `mint()` refuses there. See below. |
 | `axiom.py` | Stack control: `start` / `stop` / `status` / `restart`. |
 | `ax.py` | Command-line client: `ax.py <service> <method> key=value ...`. `busd publish-signed` signs via idd first, then publishes. |
 
@@ -37,9 +38,11 @@ axiom/
   axiom.yaml        # the one config file
   axiom.py          # start/stop/status/restart
   supervisor.py     # the daemon
-  idd.py busd.py memd.py capd.py secretd.py  # the five services
+  idd.py busd.py memd.py capd.py secretd.py walletd.py  # the six services
   chainlog.py                 # hash-chained audit log (Axiom-1)
   prove_secretd.py agent_sim.py  # the vault's proof (11/11) + agent simulator
+  prove_demo.py researcher.py verifier.py agent_common.py  # the paid-job demo (26/26)
+  edgar_fixture.json axiom-demo.yaml  # demo ground truth + demo stack config
   ed25519.py axclient.py  # shared code (crypto + socket protocol)
   ax.py             # CLI client
   smoke_test.py     # acceptance test
@@ -68,6 +71,7 @@ python3 ax.py memd search query=first
 python3 ax.py memd snapshot name=smoke-1
 python3 smoke_test.py      # full acceptance test (see below)
 python3 prove_secretd.py   # vault proof (11/11, generated test secrets only)
+python3 prove_demo.py      # paid-job demo proof (26/26, test cents only)
 ```
 
 ## Smoke test (acceptance criteria)
@@ -245,3 +249,69 @@ What it does NOT prove, in plain words:
    about what a hostile agent process could do on the machine.
    Sandboxing (Bubblewrap/Firecracker) is the Stage 1 piece that
    closes that side.
+
+## Stage-1 paid-job demo (Axiom-3)
+
+Security alone is a reason to trust an OS; a job done, checked, and
+settled inside it is the reason to switch to it. The demo is the $25
+Company Dossier job (Costco, 2025–2026 SEC filings) — the product
+DeepSearch Pro already sells. A buyer posts the job on the bus task
+board and funds the escrow; the researcher claims it, fetches the
+filings, tallies the dossier, writes it to memory, and posts the
+draft; the verifier polls the draft, reads it from memory,
+independently re-fetches and recomputes every number (form sum, month
+subtotals, 8-K recount from the 21 raw rows, financials, derived
+margins), posts the verdict with proof lines, records it with
+walletd, and settles the escrow. Every step is in the chained log.
+
+- **The settlement rule.** Money moves only on a recorded verdict.
+  PASS releases the escrow — researcher 2000 + verifier fee 500
+  test cents. FAIL refunds the buyer in full. No verdict, no
+  movement, ever. Every money method checks a capd capability
+  (`wallet.fund/verdict/release/refund`) on the job_id; denials are
+  answer dicts, never exceptions.
+- **Proof.** `prove_demo.py` builds a fresh stack in a temp dir and
+  runs the whole demo: **26/26, exit 0, run twice.** Honest job
+  paid; tampered job (researcher posts total 178, verifier catches
+  it against the fixture's 179) caught and fully refunded; three
+  denials fail closed (researcher cannot release escrow, cannot read
+  the verifier's memory, cannot fetch after its `tool.fetch` grant
+  is revoked — all three in capd's audit); full stack stop + start
+  with dossier, verdict, ledger, and both chains surviving
+  (capd chain 60 entries == 60 audit rows; wallet chain 9 entries
+  == 9 movements); every test cent accounted for (buyer 5000 +
+  researcher 2000 + verifier 500 + outstanding escrow 2500 =
+  10000 minted). `axiom-demo.yaml` is the demo stack config
+  (walletd in, secretd out, `test_ledger: true`); `edgar_fixture.json`
+  is the saved ground truth from the Costco sample dossier's cited
+  numbers.
+- **Run it:** `python3 prove_demo.py` from the repo root. It needs
+  nothing but the repo and a Python 3 stdlib; it never touches the
+  live stack and moves no real money.
+
+What it does NOT prove, in plain words:
+1. **Fixture, not live EDGAR.** Both agents read the same saved
+   fixture file. The verifier's checks are real arithmetic (sums,
+   recounts, margins), but the source is a snapshot, not a live
+   fetch. Live, each agent calls the paid filings API through toold.
+2. **Test ledger, not real USDC.** Amounts are test cents; `mint()`
+   creates them. No wallet call, no x402 call, no paid API call was
+   made anywhere in this build. The live config carries no
+   `test_ledger`, so `mint()` refuses there; the live version wires
+   real x402 settlement in its place.
+3. **`toold` is not built yet.** The filings fetch is a local file
+   read, gated on a `tool.fetch` grant the agent checks with capd.
+   That is agent-side discipline, not kernel enforcement — the
+   enforcement moves server-side into toold in the live version.
+4. **Scripted roles, not free-running models.** The agents are
+   deterministic scripts playing the two roles. The demo proves the
+   OS plumbing (board, bus, memory, caps, escrow, chains); it does
+   not prove a model can do the research.
+5. **The buyer is scripted too.** A demo identity operated by the
+   proof. Live, the buyer is a human or a Synmerco job poster.
+6. **Fail-fee policy is the demo's choice.** On FAIL the buyer is
+   refunded in full and the verifier is unpaid. A real product needs
+   a stated fail-fee policy; the demo picks the simplest one.
+7. **Two chains, no cross-check yet.** capd's audit chain and
+   walletd's chain are verified separately; no Guardian yet
+   cross-checks them against each other.

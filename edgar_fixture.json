@@ -1,0 +1,322 @@
+{
+  "company": {
+    "cik": "0000909832",
+    "exchange": "Nasdaq",
+    "fiscal_year_end": "0830",
+    "legal_name": "COSTCO WHOLESALE CORP /NEW",
+    "sic": "5331",
+    "state_of_incorporation": "Washington",
+    "ticker": "COST"
+  },
+  "eight_k": [
+    {
+      "accession": "0000909832-25-000005",
+      "date": "2025-01-27",
+      "items": [
+        "5.07",
+        "8.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000008",
+      "date": "2025-02-03",
+      "items": [
+        "5.02"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000012",
+      "date": "2025-03-06",
+      "items": [
+        "2.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000023",
+      "date": "2025-04-16",
+      "items": [
+        "8.01",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000031",
+      "date": "2025-05-29",
+      "items": [
+        "2.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000036",
+      "date": "2025-06-11",
+      "items": [
+        "5.02"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000061",
+      "date": "2025-07-16",
+      "items": [
+        "8.01",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000064",
+      "date": "2025-08-07",
+      "items": [
+        "5.02"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000093",
+      "date": "2025-09-25",
+      "items": [
+        "2.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000105",
+      "date": "2025-10-15",
+      "items": [
+        "8.01",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000107",
+      "date": "2025-10-20",
+      "items": [
+        "5.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-25-000164",
+      "date": "2025-12-11",
+      "items": [
+        "2.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000016",
+      "date": "2026-01-21",
+      "items": [
+        "5.07",
+        "8.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000025",
+      "date": "2026-03-05",
+      "items": [
+        "2.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000041",
+      "date": "2026-04-15",
+      "items": [
+        "8.01",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000046",
+      "date": "2026-05-28",
+      "items": [
+        "2.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000060",
+      "date": "2026-07-08",
+      "items": [
+        "8.01",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000084",
+      "date": "2026-09-24",
+      "items": [
+        "2.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000096",
+      "date": "2026-10-14",
+      "items": [
+        "8.01",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000100",
+      "date": "2026-10-16",
+      "items": [
+        "5.02",
+        "9.01"
+      ]
+    },
+    {
+      "accession": "0000909832-26-000134",
+      "date": "2026-11-10",
+      "items": [
+        "5.02",
+        "8.01",
+        "9.01"
+      ]
+    }
+  ],
+  "eight_k_count": 21,
+  "eight_k_item_instances": 40,
+  "eight_k_items": {
+    "2.02": 7,
+    "5.02": 6,
+    "5.07": 2,
+    "8.01": 9,
+    "9.01": 16
+  },
+  "fixture_note": "SAVED EDGAR FIXTURE FOR STAGING ONLY \u2014 numbers transcribed from the Costco sample dossier (~/workspace/clio-learning/swarm-for-hire/costco-sample-dossier.md), which cites the SEC EDGAR submissions record for CIK 0000909832 retrieved 2026-11-26. This file is NOT a live EDGAR fetch. In the live demo the researcher and verifier each call the paid filings API through toold instead of reading this file.",
+  "forms": {
+    "10-K": 2,
+    "10-Q": 5,
+    "11-K": 2,
+    "144": 33,
+    "3": 5,
+    "3/A": 2,
+    "4": 89,
+    "8-K": 21,
+    "ARS": 1,
+    "CORRESP": 5,
+    "DEF 14A": 1,
+    "DEFA14A": 1,
+    "PX14A6G": 2,
+    "S-3ASR": 1,
+    "SCHEDULE 13G": 1,
+    "SCHEDULE 13G/A": 1,
+    "SD": 2,
+    "UPLOAD": 5
+  },
+  "fy2025": {
+    "cash": 14161000000,
+    "current_assets": 38380000000,
+    "current_liabilities": 37108000000,
+    "dividends": 1.3,
+    "eps_basic": 18.24,
+    "eps_diluted": 18.21,
+    "equity": 29164000000,
+    "net_income": 8099000000,
+    "operating_income": 10383000000,
+    "revenue": 275235000000,
+    "total_assets": 77099000000,
+    "total_liabilities": 47935000000
+  },
+  "fy2026": {
+    "cash": 20207000000,
+    "current_assets": 46582000000,
+    "current_liabilities": 43952000000,
+    "dividends": 1.47,
+    "eps_basic": 20.78,
+    "eps_diluted": 20.76,
+    "equity": 35803000000,
+    "net_income": 9226000000,
+    "operating_income": 11685000000,
+    "revenue": 303154000000,
+    "total_assets": 89045000000,
+    "total_liabilities": 53242000000
+  },
+  "latest_10": [
+    {
+      "accession": "0000909832-26-000138",
+      "date": "2026-11-13",
+      "form": "4"
+    },
+    {
+      "accession": "0000909832-26-000136",
+      "date": "2026-11-12",
+      "form": "4"
+    },
+    {
+      "accession": "0001959173-26-007966",
+      "date": "2026-11-12",
+      "form": "144"
+    },
+    {
+      "accession": "0001959173-26-007954",
+      "date": "2026-11-12",
+      "form": "144"
+    },
+    {
+      "accession": "0001959173-26-007945",
+      "date": "2026-11-12",
+      "form": "144"
+    },
+    {
+      "accession": "0000909832-26-000134",
+      "date": "2026-11-10",
+      "form": "8-K"
+    },
+    {
+      "accession": "0000909832-26-000131",
+      "date": "2026-10-27",
+      "form": "4"
+    },
+    {
+      "accession": "0000909832-26-000129",
+      "date": "2026-10-27",
+      "form": "4"
+    },
+    {
+      "accession": "0000909832-26-000127",
+      "date": "2026-10-27",
+      "form": "4"
+    },
+    {
+      "accession": "0000909832-26-000125",
+      "date": "2026-10-26",
+      "form": "4"
+    }
+  ],
+  "months_2025": {
+    "2025-01": 3,
+    "2025-02": 1,
+    "2025-03": 13,
+    "2025-04": 5,
+    "2025-05": 5,
+    "2025-06": 10,
+    "2025-07": 5,
+    "2025-08": 3,
+    "2025-09": 14,
+    "2025-10": 24,
+    "2025-11": 3,
+    "2025-12": 10
+  },
+  "months_2026": {
+    "2026-01": 13,
+    "2026-02": 0,
+    "2026-03": 11,
+    "2026-04": 4,
+    "2026-05": 3,
+    "2026-06": 7,
+    "2026-07": 2,
+    "2026-08": 0,
+    "2026-09": 14,
+    "2026-10": 23,
+    "2026-11": 6
+  },
+  "period": {
+    "end": "2026-11-13",
+    "start": "2025-01-01"
+  },
+  "source": "https://data.sec.gov/submissions/CIK0000909832.json",
+  "total_filings": 179
+}
