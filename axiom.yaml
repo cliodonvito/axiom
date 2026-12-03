@@ -18,6 +18,9 @@ services:
   memd:
     module: memd.py
     socket: run/memd.sock
+  secretd:
+    module: secretd.py
+    socket: run/secretd.sock
 
 supervisor:
   poll_seconds: 2

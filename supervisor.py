@@ -54,8 +54,17 @@ class Supervisor:
         module = os.path.join(self.base, spec["module"])
         log_path = os.path.join(self.log_dir, name + ".log")
         logf = open(log_path, "ab")
+        cmd = [sys.executable, module, "--config", self.config_path]
+        if name == "secretd":
+            # Layer 1 of the vault's authorization: secretd consults capd
+            # for capability secret.use (resource = secret name). Without
+            # the cap socket it runs standalone and that layer is skipped,
+            # so the supervised stack always wires it. Absolute path: the
+            # vault must find capd even if its own cwd ever changes.
+            cmd += ["--cap-socket",
+                    os.path.join(self.run_dir, "capd.sock")]
         proc = subprocess.Popen(
-            [sys.executable, module, "--config", self.config_path],
+            cmd,
             cwd=self.base,
             stdout=logf,
             stderr=subprocess.STDOUT,

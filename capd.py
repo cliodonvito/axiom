@@ -29,7 +29,10 @@ Wire methods (JSON over the Unix socket, see axclient.py):
   ping {} -> {alive, service, version}
 
 Every grant, check, and revocation is written to the audit log, which is
-what the Guardian reads. The grant store survives a full stack restart
+what the Guardian reads. secretd.py consults this registry before any
+vault operation: capability ``secret.use``, resource = the secret name
+(see secretd.py). A use without that grant is denied and audit-logged
+like any other denial. The grant store survives a full stack restart
 (SQLite file, same pattern as memd). Since Axiom-1 the audit log is
 dual-written: every audit row is also appended to the hash-chained log
 ``data/audit.chainlog`` (chainlog.py) under the same lock, atomically —

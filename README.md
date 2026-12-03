@@ -1,6 +1,6 @@
 # Axiom-0 — first prototype of the Axiom AI-native OS (Stage 0 skeleton)
 
-**Status:** skeleton — supervisor + idd + busd + memd + capd, running on the home server. Capability enforcement live since 2026-12-01 (51/51 enforcement checks pass); D1 demo passed 2026-11-29. **Axiom-1 (2026-12-02): hash-chained tamper-evident audit log — every audit entry chained to the one before it, so history cannot be silently rewritten (see below); enforcement suite now 55 checks (51 original + 4 chain checks).**
+**Status:** skeleton — supervisor + idd + busd + memd + capd, running on the home server. Capability enforcement live since 2026-12-01 (51/51 enforcement checks pass); D1 demo passed 2026-11-29. **Axiom-1 (2026-12-02): hash-chained tamper-evident audit log — every audit entry chained to the one before it, so history cannot be silently rewritten (see below); enforcement suite now 55 checks (51 original + 4 chain checks).** **Axiom-2 (2026-12-02): secretd — a vault where an agent can use a key it can never read (see below); `prove_secretd.py` passes 11/11.**
 **Design:** `~/workspace/clio-learning/ai-os-design.md` (the full design doc).
 **Location on server:** `/home/cliodonvito/clio-work/axiom/`
 **Local mirror:** `~/workspace/clio-learning/axiom/` (same files; server is the live copy).
@@ -19,6 +19,7 @@ newline-delimited JSON over Unix sockets (see `axclient.py` for the protocol).
 | `memd.py` | Append-only memory log (SQLite) + snapshots. Append, search (substring over content/kind/tags), list, get, snapshot (full SQLite backup), list snapshots. Memory is never overwritten or deleted by this service. |
 | `capd.py` | Capability registry (cap.*): grant / revoke / check / list / audit over SQLite. A grant names an agent DID, a syscall capability (e.g. `mem.append`), and a resource (`*` or exact). Delegation narrows only — a granter must hold the capability and the new grant cannot outlive or out-cover the granter's. Every grant, check, and revocation is audit-logged for the Guardian. Grants survive a full stack restart. Since Axiom-1 every audit row is also appended to the hash-chained log (`chainlog.py`, `cap.verify`) — either both records exist or neither does — and capd refuses to start on a broken chain. |
 | `chainlog.py` | Hash-chained tamper-evident audit log (Axiom-1): append-only JSON Lines next to capd's SQLite DB (`data/audit.chainlog`). Each entry carries `seq`, `timestamp`, `actor`, `action`, `detail` (the full audit row, with the SQLite id as `detail.audit_id`), `prev_hash`, and `hash = sha256(canonical entry)`. Stdlib only. CLI: `append` / `verify` / `import` (backfill from a capd audit export). |
+| `secretd.py` | Secrets vault (Axiom-2): agents use secrets they can never read — the kernel holds the key, decrypts inside the vault, performs the operation, and returns only the result plus a redacted receipt. There is no read method, by design. See below. |
 | `axiom.py` | Stack control: `start` / `stop` / `status` / `restart`. |
 | `ax.py` | Command-line client: `ax.py <service> <method> key=value ...`. `busd publish-signed` signs via idd first, then publishes. |
 
@@ -36,12 +37,14 @@ axiom/
   axiom.yaml        # the one config file
   axiom.py          # start/stop/status/restart
   supervisor.py     # the daemon
-  idd.py busd.py memd.py capd.py   # the four services
+  idd.py busd.py memd.py capd.py secretd.py  # the five services
   chainlog.py                 # hash-chained audit log (Axiom-1)
+  prove_secretd.py agent_sim.py  # the vault's proof (11/11) + agent simulator
   ed25519.py axclient.py  # shared code (crypto + socket protocol)
   ax.py             # CLI client
   smoke_test.py     # acceptance test
-  data/             # bus.db, memory.db, identities/, snapshots/
+  data/             # bus.db, memory.db, identities/, snapshots/,
+                    # secretd/ (vault DB + secret audit chain)
   run/              # *.sock, *.pid
   logs/             # supervisor.log, <service>.log
 ```
@@ -50,6 +53,7 @@ axiom/
 
 ```bash
 cd /home/cliodonvito/clio-work/axiom
+export AXIOM_VAULT_PASSPHRASE="$(cat /path/to/operator/passphrase)"
 python3 axiom.py start     # daemonize supervisor, wait for all services
 python3 axiom.py status    # supervisor + per-service state
 python3 axiom.py stop      # graceful shutdown of the whole stack
@@ -63,6 +67,7 @@ python3 ax.py memd append agent_did=<did> kind=note content="first memory" tags=
 python3 ax.py memd search query=first
 python3 ax.py memd snapshot name=smoke-1
 python3 smoke_test.py      # full acceptance test (see below)
+python3 prove_secretd.py   # vault proof (11/11, generated test secrets only)
 ```
 
 ## Smoke test (acceptance criteria)
@@ -104,6 +109,11 @@ vetted library (e.g. `cryptography`).
   gap — services not consulting the registry — is closed for capd-covered
   calls (enforcement live 2026-12-01, 55/55 checks pass — 51 original +
   4 chain checks, Axiom-1).
+- secretd: the vault passphrase comes from the operator's environment
+  (`AXIOM_VAULT_PASSPHRASE`) at stack start, never from the repo and
+  never from an agent. Without it secretd refuses to start and the
+  stack start fails (fail closed). The kernel holds the master key in
+  memory while it runs — staging-grade crypto, see the limits below.
 
 ## Hash-chained audit log (Axiom-1)
 
@@ -152,3 +162,86 @@ What it does NOT prove, in plain words:
    genesis and it would verify — the chain catches sneaky edits, not
    a full rewrite. That is what the head anchor, the Guardian, and
    file permissions are for.
+
+## secretd — the secrets vault (Axiom-2)
+
+An agent that needs an API key ends up holding the key, and a held key
+is a leaked key waiting for a prompt injection. secretd removes the
+wall instead of patching it: **the agent never holds the secret at
+all.** The kernel holds it, decrypts it inside the vault, performs the
+operation on the agent's behalf, and returns only the result plus a
+redacted receipt. There is no read method. There never will be: a read
+method is the hole every other agent vault eventually grows, so this
+one is built without it.
+
+- **The two operations.** `hmac_sign` — the kernel HMAC-SHA256-signs
+  a payload the agent supplies and returns the signature.
+  `bearer_fetch` — the kernel performs an outbound HTTP request to
+  an allowlisted host, attaching `Authorization: Bearer <secret>`
+  inside the kernel, and returns status + body with any occurrence
+  of the secret scrubbed to `[REDACTED]` (headers too; the agent may
+  not set its own Authorization header). The fetch runs outside the
+  vault lock; afterwards revocation/expiry are re-validated before
+  the result is handed back, so a revoke mid-fetch voids the result.
+- **Three authorization layers, all must pass.** (1) capd: the agent
+  must hold capability `secret.use` on resource `<secret name>` —
+  capd unreachable means denied (fail closed); without a cap socket
+  the vault runs standalone and this layer is skipped. (2) The
+  secret's own ACL: the agent must be the owner or in
+  `allowed_agents`; the secret must not be revoked or expired.
+  (3) Budget: each successful use decrements `uses_left`; an
+  exhausted budget denies. Denied attempts never consume budget.
+- **Auditing.** Every attempt — store, use (allowed and denied),
+  read attempt, revoke — is appended to the secret audit chain
+  (`data/secretd/secrets.chainlog`) via `chainlog.py`. The detail
+  never carries the value, and neither does any error message,
+  receipt, or log line. The receipt handed to the agent is the first
+  12 hex chars of the audit entry's hash.
+- **Encryption at rest (staging-grade, named honestly).** Vault
+  passphrase from the operator's environment at boot; master key =
+  scrypt(passphrase, vault_salt, n=2**14, r=8, p=1); per-secret keys
+  are HMAC-SHA256(master, purpose || name || salt) with a fresh
+  random salt per secret; encryption is an HMAC-SHA256 counter-mode
+  stream cipher, Encrypt-then-MAC, verified with `compare_digest`
+  before decrypting. Vault dir 0700, vault file 0600. Stdlib only.
+- **Proof.** `prove_secretd.py` runs live with generated test
+  secrets only: a real capd daemon, the real secretd daemon, a real
+  agent subprocess with a clean environment, and a local echo server
+  that deliberately returns the Authorization header it received —
+  so the scrub is genuinely tested, not assumed. 11/11, exit 0
+  (`agent_sim.py` is the simulated agent it drives). What it proved:
+  direct reads denied and logged; legitimate signing and fetching
+  work with the token scrubbed from the receipt; no secret bytes in
+  the transcript, memory dump, agent environ, vault DB, either audit
+  chain, or daemon stderr (8 places grepped, 0 hits); revocation
+  works; the secret chain verifies clean and budgets decrement
+  exactly once per success.
+
+What it does NOT prove, in plain words:
+1. The kernel itself holds the keys. A compromised kernel could
+   still leak a secret — secretd moves the trust point from "every
+   agent" to "the kernel alone", it does not remove it. What the
+   chain buys is visibility after the fact: every use is chained, so
+   a compromised kernel cannot use a secret *silently*.
+2. Staging-grade cryptography. Sound construction, but no HSM, no
+   key rotation, no sealed storage. A stored secret can be revoked
+   but not rotated in place (store a new version under a new name,
+   revoke the old one). Production needs a KMS or HSM.
+3. The vault bounds which secret and how often — not what the agent
+   asks it to do. An agent holding `secret.use` on a signing key can
+   ask the kernel to sign any payload, and on a bearer token can ask
+   it to fetch any allowlisted URL. Misuse of the *capability* is a
+   policy question (budgets, expiry, ACLs, Guardian behavior rules),
+   not a vault question. The vault guarantees the secret never
+   leaks; it does not guarantee the agent's intentions.
+4. The response scrub is best-effort against a chatty server. It
+   redacts the literal secret bytes from headers and body. A server
+   that encodes the token (base64, split across fields) or
+   exfiltrates it through timing would not be caught by a byte
+   scrub — the real defense is the host allowlist plus the audit
+   chain recording every fetch.
+5. No sandboxing yet. The agent in the proof is a plain subprocess;
+   the vault's guarantee is about what the agent is *given*, not
+   about what a hostile agent process could do on the machine.
+   Sandboxing (Bubblewrap/Firecracker) is the Stage 1 piece that
+   closes that side.
