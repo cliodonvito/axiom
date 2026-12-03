@@ -1,0 +1,66 @@
+{
+  "provenance": "generated 2026-12-02 with eth-account 0.14.0 (test oracle only, never a runtime dependency)",
+  "usdc_base": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "chain_id": 8453,
+  "buyer_key": "0x833af1a8470694f68df4c6502e95a4231f5b27a33292c92f9bf85d83f53110c5",
+  "buyer_address": "0xB71cA2Fa9506c050B2af1e2EcD95B79192B8Ce7e",
+  "researcher_key": "0x2a5bfe9816645860fb2153070f168922aaba1d90ed0abda556a69c4bacbf79e6",
+  "researcher_address": "0x7AB19Fc049331b2fC5b1C37CF832Bbb018d379b1",
+  "keccak_vectors": {
+    "": "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470",
+    "abc": "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45",
+    "hello world": "47173285a8d7341e5e972fc677286384f802f8ef42a5ec5f03bbfa254cb01fad"
+  },
+  "eip712_vectors": [
+    {
+      "name": "job_payment_20000",
+      "domain": {
+        "name": "USD Coin",
+        "version": "2",
+        "chainId": 8453,
+        "verifyingContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      },
+      "message": {
+        "from": "0xB71cA2Fa9506c050B2af1e2EcD95B79192B8Ce7e",
+        "to": "0x7AB19Fc049331b2fC5b1C37CF832Bbb018d379b1",
+        "value": 20000,
+        "validAfter": 0,
+        "validBefore": 1700000000,
+        "nonce": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "domain_separator": "0x02fa7265e7c5d81118673727957699e4d68f74cd74b7db77da710fe8a2c7834f",
+      "struct_hash": "0x152f6185dc2406f9276046bd879da691de5e4c45f55ea428dbe76cfffce61609",
+      "digest": "0xbcdd16cc985b808758ebf312f5a9199e5e9cd0c47ea6ded9b5af856eac0c6845",
+      "signature": "0xb1d00fe622f30ccb324f6d5ee3a0e0c782ae22c19d0a6dfdd2369a7d0268f6dd3c8c03d3cced6b59022bdfb7f4bac3983a4b5138e19136064e1f73aa06cba8b21c",
+      "r": "0xb1d00fe622f30ccb324f6d5ee3a0e0c782ae22c19d0a6dfdd2369a7d0268f6dd",
+      "s": "0x3c8c03d3cced6b59022bdfb7f4bac3983a4b5138e19136064e1f73aa06cba8b2",
+      "v": 28,
+      "signer": "0xB71cA2Fa9506c050B2af1e2EcD95B79192B8Ce7e"
+    },
+    {
+      "name": "direct_payment_50000",
+      "domain": {
+        "name": "USD Coin",
+        "version": "2",
+        "chainId": 8453,
+        "verifyingContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      },
+      "message": {
+        "from": "0xB71cA2Fa9506c050B2af1e2EcD95B79192B8Ce7e",
+        "to": "0x4951bA54B9A735875451FDeD6C72401B87EC9db6",
+        "value": 50000,
+        "validAfter": 0,
+        "validBefore": 1700000600,
+        "nonce": "0x1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100"
+      },
+      "domain_separator": "0x02fa7265e7c5d81118673727957699e4d68f74cd74b7db77da710fe8a2c7834f",
+      "struct_hash": "0x830d74ca3fb62a26d3cead2f7eff66b5375d7ec162ca3c2a8dcf013ec5b0cc55",
+      "digest": "0x116c2509ba41bfd63f598d04b493d9279157faf83131900a4a66ac129458962e",
+      "signature": "0x110f8db436b18b7122825b7e1a3297ee44945407bded151849c9b412a84b5245183c7676ef7a65c4a3c250a769947696e7c622a8b7fa48df6a990cb1380b6e9d1c",
+      "r": "0x110f8db436b18b7122825b7e1a3297ee44945407bded151849c9b412a84b5245",
+      "s": "0x183c7676ef7a65c4a3c250a769947696e7c622a8b7fa48df6a990cb1380b6e9d",
+      "v": 28,
+      "signer": "0xB71cA2Fa9506c050B2af1e2EcD95B79192B8Ce7e"
+    }
+  ]
+}

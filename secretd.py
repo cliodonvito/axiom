@@ -19,6 +19,18 @@ neither one hands it to the agent):
                   and the response body with any occurrence of the
                   secret scrubbed to [REDACTED]. The agent never sees
                   the token — not even if the server echoes it back.
+  eip712_sign   — the kernel signs one EIP-3009 authorization with
+                  a stored secp256k1 key (the secret value is the
+                  32-byte private key as a 0x-hex string) and returns
+                  the signature + the key's address. The key never
+                  leaves the vault. This is the operation walletd
+                  uses to settle x402 payments: walletd builds the
+                  authorization from a recorded verdict, the vault
+                  signs it, the facilitator settles it.
+
+  address {name, agent_did} -> {name, address, owner, receipt}:
+  the EVM address of a stored key. Metadata, not the value — same
+  authorization as use, but consumes no budget, and audit-logged.
 
 Encryption at rest (staging-grade, named honestly):
   - A vault passphrase, supplied by the kernel/operator at boot via
@@ -70,6 +82,10 @@ Wire methods (JSON over the Unix socket, see axclient.py):
       -> hmac_sign: {operation, signature, receipt, uses_left}
          bearer_fetch: {operation, status, headers, body, redacted,
                         receipt, uses_left}
+         eip712_sign: {operation, signature, address, receipt,
+                       uses_left}
+  address {name, agent_did}
+      -> {name, address, owner, receipt}
       Any other operation (including "read") is denied and logged.
   revoke {name, revoked_by} -> {name, revoked: true}
   list {agent_did} -> [{name, owner, expires_at, budget, uses_left,
@@ -305,6 +321,8 @@ class SecretService(Service):
             return self._store(params)
         if method == "use":
             return self._use(params)
+        if method == "address":
+            return self._address(params)
         if method == "revoke":
             return self._revoke(params)
         if method == "list":
@@ -382,7 +400,7 @@ class SecretService(Service):
             raise ValueError("agent_did must be a did:axiom:ed25519: DID")
         # "read" is not an operation. Neither is anything else we do
         # not explicitly support. Denied and logged, like any attempt.
-        if operation not in ("hmac_sign", "bearer_fetch"):
+        if operation not in ("hmac_sign", "bearer_fetch", "eip712_sign"):
             with self._lock:
                 receipt = self._audit(
                     "read_attempt" if operation == "read" else "use",
@@ -454,6 +472,8 @@ class SecretService(Service):
         # --- operation, outside the lock; secret lives only here. ---
         if operation == "hmac_sign":
             result = self._op_hmac_sign(params, secret)
+        elif operation == "eip712_sign":
+            result = self._op_eip712_sign(params, secret)
         else:
             result = self._op_bearer_fetch(params, secret, row)
 
@@ -485,6 +505,30 @@ class SecretService(Service):
             raise ValueError("hmac_sign needs payload (string or object)")
         sig = hmac_mod.new(secret, blob, hashlib.sha256).hexdigest()
         return {"operation": "hmac_sign", "signature": sig}
+
+    def _op_eip712_sign(self, params, secret):
+        """Sign one EIP-3009 authorization with the stored key.
+
+        The stored value is the 32-byte secp256k1 private key as a
+        0x-hex string. The EIP-712 digest is computed here, inside
+        the vault, and only the signature + the key's address leave
+        — the key never does. The caller (walletd) builds the
+        authorization from a recorded verdict or an authorized pay
+        call, so the vault signs exactly what the kernel decided.
+        """
+        import ethx402
+        payload = params.get("payload")
+        if not isinstance(payload, dict):
+            raise ValueError("eip712_sign needs payload {authorization}")
+        authorization = payload.get("authorization")
+        if not isinstance(authorization, dict):
+            raise ValueError("eip712_sign needs payload.authorization")
+        key = ethx402.parse_private_key(secret.decode("utf-8"))
+        signature = ethx402.sign_authorization(key, authorization)
+        address = ethx402.private_to_address(key)
+        return {"operation": "eip712_sign",
+                "signature": "0x" + signature.hex(),
+                "address": address}
 
     def _op_bearer_fetch(self, params, secret, row):
         url = params.get("url")
@@ -549,6 +593,68 @@ class SecretService(Service):
         return {"operation": "bearer_fetch", "status": status,
                 "headers": clean_headers, "body": body_text,
                 "redacted": redacted}
+
+    def _address(self, params):
+        """Return the EVM address of a stored key.
+
+        Metadata, not the value: same authorization as use (capd
+        layer, owner/allowed_agents, not revoked, not expired), but
+        consumes no budget — an address is public, the key is not.
+        Audit-logged like every other attempt. walletd uses this to
+        learn a payer's address without ever seeing their key.
+        """
+        name = self._require(params, "name")
+        agent_did = self._require(params, "agent_did")
+        if not _valid_name(name):
+            raise ValueError("bad secret name %r" % name)
+        if not _valid_did(agent_did):
+            raise ValueError("agent_did must be a did:axiom:ed25519: DID")
+        with self._lock:
+            cap_ok, cap_reason = self._cap_allows(agent_did, name)
+            if not cap_ok:
+                receipt = self._audit("address", agent_did, name,
+                                      "address", False, cap_reason)
+                raise ValueError("address denied: %s (receipt %s)"
+                                 % (cap_reason, receipt))
+            row = self._row(name)
+            if row is None:
+                receipt = self._audit("address", agent_did, name,
+                                      "address", False, "no such secret")
+                raise ValueError("address denied: no such secret %r "
+                                 "(receipt %s)" % (name, receipt))
+            if row["revoked_at"]:
+                receipt = self._audit("address", agent_did, name,
+                                      "address", False, "secret revoked")
+                raise ValueError("address denied: secret %r was revoked "
+                                 "(receipt %s)" % (name, receipt))
+            if row["expires_at"] and _parse_ts(row["expires_at"]) <= _now():
+                receipt = self._audit("address", agent_did, name,
+                                      "address", False, "secret expired")
+                raise ValueError("address denied: secret %r expired "
+                                 "(receipt %s)" % (name, receipt))
+            if agent_did != row["owner"] \
+                    and agent_did not in row["allowed_agents"]:
+                receipt = self._audit(
+                    "address", agent_did, name, "address", False,
+                    "agent not in allowed_agents")
+                raise ValueError("address denied: agent not in "
+                                 "allowed_agents for %r (receipt %s)"
+                                 % (name, receipt))
+            try:
+                secret = self._decrypt_row(row)
+            except ValueError as exc:
+                receipt = self._audit("address", agent_did, name,
+                                      "address", False,
+                                      "ciphertext corrupt: %s" % exc)
+                raise ValueError("address denied: stored secret is corrupt "
+                                 "(receipt %s)" % receipt)
+            import ethx402
+            key = ethx402.parse_private_key(secret.decode("utf-8"))
+            address = ethx402.private_to_address(key)
+            receipt = self._audit("address", agent_did, name, "address",
+                                  True, "ok")
+        return {"name": name, "address": address, "owner": row["owner"],
+                "receipt": receipt}
 
     def _revoke(self, params):
         name = self._require(params, "name")

@@ -1,0 +1,103 @@
+# axiom-x402.yaml — x402 settlement proof stack config (STAGING ONLY).
+# Same shape as axiom-demo.yaml, but for real (mock) settlement:
+# secretd joins the stack (the vault signs every payment), walletd
+# runs in x402 mode (walletd.x402.facilitator_url) — test_ledger is
+# OFF, so mint() refuses and fund/release/refund settle real USDC
+# through the facilitator. The proof replaces __FACILITATOR_URL__
+# with the mock facilitator's URL before starting the stack.
+# No real money: the facilitator is the local mock, the keys are
+# generated test keys, the USDC is mock balances only.
+axiom:
+  name: axiom-x402-proof
+  version: "0.4.0"
+
+services:
+  capd:
+    module: capd.py
+    socket: run/capd.sock
+  idd:
+    module: idd.py
+    socket: run/idd.sock
+  busd:
+    module: busd.py
+    socket: run/busd.sock
+  memd:
+    module: memd.py
+    socket: run/memd.sock
+  secretd:
+    module: secretd.py
+    socket: run/secretd.sock
+  walletd:
+    module: walletd.py
+    socket: run/walletd.sock
+
+walletd:
+  x402:
+    facilitator_url: __FACILITATOR_URL__
+
+supervisor:
+  poll_seconds: 2
+  max_restarts: 5
+  restart_window_seconds: 60
+
+seed_grants:
+  # Researcher: write findings, publish the draft, work the board,
+  # and pay directly (wallet.pay) — the agent-to-agent direct pay.
+  - agent: researcher
+    capability: mem.append
+    resource: '*'
+  - agent: researcher
+    capability: bus.publish
+    resource: '*'
+  - agent: researcher
+    capability: bus.poll
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_claim
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_done
+    resource: '*'
+  - agent: researcher
+    capability: bus.task_read
+    resource: '*'
+  - agent: researcher
+    capability: tool.fetch
+    resource: 'edgar.fixture'
+  - agent: researcher
+    capability: wallet.pay
+    resource: '*'
+  # Verifier: read anything, publish the verdict, settle the escrow.
+  - agent: verifier
+    capability: mem.read
+    resource: '*'
+  - agent: verifier
+    capability: mem.append
+    resource: '*'
+  - agent: verifier
+    capability: bus.publish
+    resource: '*'
+  - agent: verifier
+    capability: bus.poll
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_claim
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_done
+    resource: '*'
+  - agent: verifier
+    capability: bus.task_read
+    resource: '*'
+  - agent: verifier
+    capability: tool.fetch
+    resource: 'edgar.fixture'
+  - agent: verifier
+    capability: wallet.verdict
+    resource: '*'
+  - agent: verifier
+    capability: wallet.release
+    resource: '*'
+  - agent: verifier
+    capability: wallet.refund
+    resource: '*'
