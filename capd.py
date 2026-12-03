@@ -24,11 +24,18 @@ Wire methods (JSON over the Unix socket, see axclient.py):
       -> {allowed: bool, reason: str, grant_id?}  (denial is an answer, not an error)
   list {agent_did?} -> [{grant...}]  (each with status: active|expired|revoked)
   audit {limit=50, agent_did?} -> [{audit entry...}] (newest first)
+  verify {} -> {ok, entries, head, first_bad_seq, first_bad_line, reason}
+      (verdict on the hash-chained audit log, see chainlog.py)
   ping {} -> {alive, service, version}
 
 Every grant, check, and revocation is written to the audit log, which is
 what the Guardian reads. The grant store survives a full stack restart
-(SQLite file, same pattern as memd).
+(SQLite file, same pattern as memd). Since Axiom-1 the audit log is
+dual-written: every audit row is also appended to the hash-chained log
+``data/audit.chainlog`` (chainlog.py) under the same lock, atomically —
+either both records exist or neither does. On startup capd verifies the
+chain and refuses to start if it is broken or if its entry count differs
+from the audit table (fail closed).
 
 Honest scope note: capd is the registry — it answers cap.check. The other
 Axiom-0 services (busd, memd, idd) do NOT yet consult it before acting, so
@@ -49,6 +56,7 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from axclient import Service  # noqa: E402
+import chainlog  # noqa: E402
 
 _CAP_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 _DID_RE = re.compile(r"^did:axiom:ed25519:[0-9a-f]{64}$")
@@ -111,17 +119,60 @@ class CapService(Service):
             "reason TEXT NOT NULL, granted_by TEXT)"
         )
         self._db.commit()
+        # Hash-chained audit log (Axiom-1, chainlog.py). Fail closed on
+        # startup: if a chain exists, it must verify clean and its entry
+        # count must match the audit table — a broken chain, or a database
+        # restored without its chain, refuses to start. A missing or
+        # empty chain file means pre-chain state; entries are appended
+        # from the first audit write on (the backfill step creates the
+        # chain before a restart with old rows — see chainlog-DESIGN.md).
+        self.chain_path = os.path.join(data_dir, "audit.chainlog")
+        if (os.path.exists(self.chain_path)
+                and os.path.getsize(self.chain_path) > 0):
+            verdict = chainlog.verify_log(self.chain_path)
+            if not verdict["ok"]:
+                raise RuntimeError(
+                    "refusing to start: audit chain is broken at seq %s: %s"
+                    % (verdict["first_bad_seq"], verdict["reason"]))
+            row_count = self._db.execute(
+                "SELECT COUNT(*) FROM audit").fetchone()[0]
+            if verdict["entries"] != row_count:
+                raise RuntimeError(
+                    "refusing to start: audit chain has %d entries but the "
+                    "audit table has %d rows (database and chain disagree)"
+                    % (verdict["entries"], row_count))
 
     # -- helpers -------------------------------------------------------
     def _audit(self, kind, agent_did, capability, resource, allowed, reason,
                granted_by=None):
-        self._db.execute(
+        # Runs inside self._lock in _grant/_revoke/_check. Dual-write:
+        # the SQLite row and the matching chain entry are written under
+        # the same lock, and the SQLite transaction commits only after
+        # the chain append succeeds. If the chain append raises, the
+        # SQLite insert is rolled back and the error re-raised — either
+        # both records exist or neither does.
+        ts = _now_iso()
+        cur = self._db.execute(
             "INSERT INTO audit (ts, kind, agent_did, capability, resource, "
             "allowed, reason, granted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (_now_iso(), kind, agent_did, capability, resource,
+            (ts, kind, agent_did, capability, resource,
              None if allowed is None else (1 if allowed else 0),
              reason, granted_by),
         )
+        row = {
+            "id": cur.lastrowid, "ts": ts, "kind": kind,
+            "agent_did": agent_did, "capability": capability,
+            "resource": resource,
+            "allowed": allowed, "reason": reason, "granted_by": granted_by,
+        }
+        try:
+            fields = chainlog.audit_row_to_entry_fields(row)
+            chainlog.append_entry(self.chain_path, fields["actor"],
+                                  fields["action"], fields["detail"],
+                                  timestamp=fields["timestamp"])
+        except Exception:
+            self._db.rollback()
+            raise
         self._db.commit()
 
     def _grant_row(self, row):
@@ -184,6 +235,8 @@ class CapService(Service):
             return self._list(params)
         if method == "audit":
             return self._audit_list(params)
+        if method == "verify":
+            return self._verify(params)
         return super().handle(method, params)
 
     def _grant(self, params):
@@ -341,6 +394,13 @@ class CapService(Service):
                 grant["status"] = self._status(grant, now)
                 out.append(grant)
         return out
+
+    def _verify(self, params):
+        """Verdict on the hash-chained audit log, for the Guardian and
+        for operators: {ok, entries, head, first_bad_seq, first_bad_line,
+        reason}. A missing chain (fresh install, no audits yet) reports
+        ok False with the reason — there is no chain to verify."""
+        return chainlog.verify_log(self.chain_path)
 
     def _audit_list(self, params):
         limit = int(params.get("limit") or 50)

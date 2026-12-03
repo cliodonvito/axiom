@@ -14,10 +14,13 @@ agent_did; denials are answer dicts {allowed: False}, never exceptions
 revoke_all runs at START and END, and every temporary grant to
 smoke-b/smoke-c is revoked in its own check.
 """
-import argparse, datetime as dt, os, signal, subprocess, sys, time
+import argparse, datetime as dt, json, os, shutil, signal, sqlite3
+import subprocess, sys, tempfile, time
 import yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from axclient import call, ping  # noqa: E402
+import chainlog  # noqa: E402  (Axiom-1: chain format, for the scratch test)
+from capd import CapService  # noqa: E402  (Axiom-1: startup-refusal test)
 R = []
 
 
@@ -133,6 +136,82 @@ def main():
         au = cap("audit", {"agent_did": b_, "limit": 5})
         check("1b audit logs denial",
               any(e["kind"] == "check" and e["allowed"] is False for e in au))
+        # -- Axiom-1 chainlog checks (8): the audit log is hash-chained.
+        # (a) verify-clean: wire verify reports ok with entries equal to
+        # the audit table's row count (read straight from SQLite — the
+        # audit wire method caps at 500 rows, the table does not).
+        # (b) tamper detection via the wire: flip one field of the last
+        # chain entry, verify must fail at exactly that seq; the chain
+        # is restored byte-for-byte before any further audit write.
+        # (c) startup refusal: a scratch CapService over a corrupt chain
+        # refuses to start. No audit write happens between the tamper
+        # and the restore in (b) — appending onto a broken chain
+        # refuses, so any write there would fail.
+        data_dir = os.path.join(base, "data")
+        chain_path = os.path.join(data_dir, "audit.chainlog")
+        db_path = os.path.join(data_dir, "caps.db")
+
+        def audit_row_count():
+            con = sqlite3.connect(
+                "file:%s?mode=ro" % db_path, uri=True, timeout=5)
+            try:
+                return con.execute(
+                    "SELECT COUNT(*) FROM audit").fetchone()[0]
+            finally:
+                con.close()
+
+        v = cap("verify", {})
+        check("(8) chain verify clean after grant+check",
+              v.get("ok") is True
+              and v.get("entries") == audit_row_count())
+        with open(chain_path, "rb") as f:
+            chain_bytes = f.read()
+        lines = chain_bytes.decode("utf-8").splitlines()
+        tampered = json.loads(lines[-1])
+        tampered_seq = tampered["seq"]
+        tampered["detail"]["allowed"] = not tampered["detail"]["allowed"]
+        lines[-1] = json.dumps(tampered, sort_keys=True,
+                               separators=(",", ":"))
+        with open(chain_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        try:
+            v2 = cap("verify", {})
+            check("(8) wire verify catches tampered entry",
+                  v2.get("ok") is False
+                  and v2.get("first_bad_seq") == tampered_seq)
+        finally:
+            with open(chain_path, "wb") as f:
+                f.write(chain_bytes)
+        v3 = cap("verify", {})
+        check("(8) chain clean again after restore",
+              v3.get("ok") is True
+              and v3.get("entries") == audit_row_count())
+        scratch = tempfile.mkdtemp(prefix="axiom-chain-test-")
+        try:
+            scratch_sock = os.path.join(scratch, "capd.sock")
+            svc = CapService(scratch_sock, scratch)
+            svc._grant({"agent_did": a_, "capability": "mem.append",
+                        "granted_by": "kernel"})
+            svc._check({"agent_did": a_, "capability": "mem.append"})
+            svc._db.close()
+            scratch_chain = os.path.join(scratch, "audit.chainlog")
+            with open(scratch_chain, "rb") as f:
+                scratch_bytes = f.read()
+            scratch_lines = scratch_bytes.decode("utf-8").splitlines()
+            bad = json.loads(scratch_lines[0])
+            bad["detail"]["allowed"] = not bad["detail"]["allowed"]
+            scratch_lines[0] = json.dumps(bad, sort_keys=True,
+                                          separators=(",", ":"))
+            with open(scratch_chain, "w", encoding="utf-8") as f:
+                f.write("\n".join(scratch_lines) + "\n")
+            try:
+                CapService(scratch_sock, scratch)
+                check("(8) corrupt chain refuses startup", False)
+            except RuntimeError as e:
+                check("(8) corrupt chain refuses startup",
+                      "audit chain is broken" in str(e))
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
         g_b = grant(b_, "mem.append", by=a_, ex=exp(3600))
         check("1b delegation works",
               "grant_id" in g_b)
